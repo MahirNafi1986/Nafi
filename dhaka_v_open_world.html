@@ -1,0 +1,1420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DHAKA V: OPEN WORLD</title>
+  <!-- Tailwind CSS for crisp UI overlays -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 from CDNJS -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Google Font: Inter & Teko for GTA-style headers -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Teko:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #090d16;
+      font-family: 'Inter', system-ui, sans-serif;
+      color: #f8fafc;
+    }
+    #game-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+    canvas { display: block; }
+    .font-gta { font-family: 'Teko', sans-serif; letter-spacing: 0.04em; }
+    .glass-panel {
+      background: rgba(10, 15, 28, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    .btn-gold {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: #0b1120;
+      font-weight: 800;
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+    .btn-gold:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .btn-gold:active { transform: translateY(1px); }
+    .btn-emerald {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #ffffff;
+      font-weight: 700;
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+    .btn-emerald:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    /* Subtle pulsing for interact prompt */
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 12px rgba(245, 158, 11, 0.4); }
+      50% { box-shadow: 0 0 24px rgba(245, 158, 11, 0.9); }
+    }
+    .pulse-glow { animation: pulseGlow 1.8s infinite ease-in-out; }
+    /* Custom scrollbar for modals */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(255,255,255,0.04); }
+    ::-webkit-scrollbar-thumb { background: rgba(245,158,11,0.5); border-radius: 999px; }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="game-container"></div>
+
+  <!-- Title / Loading Overlay -->
+  <div id="title-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-gradient-to-br from-slate-950/90 via-emerald-950/80 to-slate-950/95 backdrop-blur-md p-6 text-center">
+    <div class="max-w-xl w-full glass-panel rounded-3xl p-8 sm:p-10 border-amber-500/30">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-semibold uppercase tracking-widest mb-4">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        Open World • Bangladesh Edition
+      </div>
+      <h1 class="font-gta text-6xl sm:text-8xl font-bold leading-none text-white drop-shadow-[0_4px_24px_rgba(245,158,11,0.35)]">
+        DHAKA <span class="text-amber-400">V</span>
+      </h1>
+      <p class="text-slate-300 text-sm sm:text-base mt-3 mb-6">
+        Explore Hatirjheel, Gulshan &amp; Dhanmondi. Buy CNGs &amp; Supercars, visit your villa, grab cha at the Tea Stall, tune the radio, and fly internationally from Hazrat Shahjalal Airport.
+      </p>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-slate-300 mb-7">
+        <div class="rounded-xl bg-white/5 p-2 border border-white/10"><b class="text-amber-400 block">WASD</b>Move / Drive</div>
+        <div class="rounded-xl bg-white/5 p-2 border border-white/10"><b class="text-amber-400 block">F / E</b>Car &amp; Interact</div>
+        <div class="rounded-xl bg-white/5 p-2 border border-white/10"><b class="text-amber-400 block">R</b>Radio Station</div>
+        <div class="rounded-xl bg-white/5 p-2 border border-white/10"><b class="text-amber-400 block">Space</b>Drift / Brake</div>
+      </div>
+      <button id="btn-play" class="btn-gold w-full py-4 rounded-2xl text-xl font-gta tracking-widest uppercase shadow-xl">
+        PLAY DHAKA V
+      </button>
+      <p class="text-[11px] text-slate-400 mt-4">Tip: Drag mouse to orbit camera or click canvas to lock look. Works on mobile with touch controls.</p>
+    </div>
+  </div>
+
+  <!-- Flight Cutscene Overlay -->
+  <div id="flight-cutscene" class="fixed inset-0 z-50 hidden flex-col items-center justify-center bg-gradient-to-b from-sky-900 via-sky-700 to-indigo-950 text-white p-6">
+    <div class="text-7xl mb-4 animate-bounce">✈️</div>
+    <h2 id="flight-title" class="font-gta text-5xl sm:text-6xl font-bold text-amber-300">DEPARTING DHAKA</h2>
+    <p id="flight-subtitle" class="text-sky-100 text-lg mt-2">Cruising at 35,000 ft...</p>
+    <div class="w-64 sm:w-80 h-2.5 bg-white/20 rounded-full overflow-hidden mt-6">
+      <div id="flight-progress" class="h-full bg-amber-400 transition-all duration-100" style="width: 0%"></div>
+    </div>
+  </div>
+
+  <!-- Main HUD -->
+  <div id="hud" class="fixed inset-0 z-20 pointer-events-none hidden">
+    <!-- Top Left: Location & Mission -->
+    <div class="absolute top-3 left-3 sm:top-4 sm:left-4 flex flex-col gap-2 max-w-[240px]">
+      <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-2.5">
+        <span class="text-lg">📍</span>
+        <div>
+          <div id="hud-location" class="text-xs sm:text-sm font-bold text-white leading-tight">Dhaka — Gulshan</div>
+          <div id="hud-time" class="text-[10px] text-amber-300 font-semibold uppercase tracking-wider">Daytime • Clear</div>
+        </div>
+      </div>
+      <div id="hud-mission" class="glass-panel rounded-2xl px-3.5 py-2 border-emerald-500/30 text-[11px] text-emerald-200 hidden">
+        <b class="text-emerald-400 block uppercase tracking-wider text-[10px]">Active Delivery</b>
+        <span id="hud-mission-text">Deliver parcel to marked beacon</span>
+      </div>
+    </div>
+
+    <!-- Top Right: Money, Health/Armor, Controls toggle -->
+    <div class="absolute top-3 right-3 sm:top-4 sm:right-4 flex flex-col items-end gap-2">
+      <div class="glass-panel rounded-2xl px-4 py-2 flex items-center gap-3">
+        <div class="text-right">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Cash (BDT)</div>
+          <div id="hud-money" class="font-gta text-2xl sm:text-3xl font-bold text-emerald-400 leading-none">৳500,000</div>
+        </div>
+      </div>
+      <div class="glass-panel rounded-2xl px-3 py-2 w-40 sm:w-44 flex flex-col gap-1.5">
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] font-bold text-rose-400 w-6">HP</span>
+          <div class="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
+            <div id="hud-hp" class="h-full bg-gradient-to-r from-rose-500 to-emerald-400 transition-all" style="width: 100%"></div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] font-bold text-sky-400 w-6">AR</span>
+          <div class="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
+            <div id="hud-armor" class="h-full bg-sky-400 transition-all" style="width: 70%"></div>
+          </div>
+        </div>
+      </div>
+      <div class="flex gap-1.5 pointer-events-auto">
+        <button id="btn-daynight" class="glass-panel rounded-xl px-2.5 py-1.5 text-xs font-semibold hover:bg-white/10 transition" title="Toggle Day/Night">
+          ☀️ / 🌙
+        </button>
+        <button id="btn-legend" class="glass-panel rounded-xl px-2.5 py-1.5 text-xs font-semibold hover:bg-white/10 transition" title="Controls">
+          ⌨️ Keys
+        </button>
+        <button id="btn-reset-pos" class="glass-panel rounded-xl px-2.5 py-1.5 text-xs font-semibold hover:bg-white/10 transition" title="Return to Safehouse">
+          🏠
+        </button>
+      </div>
+      <!-- Collapsible Keyboard Legend -->
+      <div id="keys-legend" class="glass-panel rounded-2xl p-3 text-[11px] text-slate-200 w-48 hidden">
+        <div class="font-bold text-amber-400 mb-1.5 uppercase tracking-wider text-[10px]">Controls</div>
+        <div class="flex justify-between"><span>Move / Drive</span><b>WASD / Arrows</b></div>
+        <div class="flex justify-between"><span>Sprint</span><b>Shift</b></div>
+        <div class="flex justify-between"><span>Enter / Interact</span><b>F or E</b></div>
+        <div class="flex justify-between"><span>Drift / Handbrake</span><b>Space</b></div>
+        <div class="flex justify-between"><span>Headlights</span><b>L</b></div>
+        <div class="flex justify-between"><span>Radio Station</span><b>R</b></div>
+        <div class="flex justify-between"><span>Camera Orbit</span><b>Mouse Drag</b></div>
+      </div>
+    </div>
+
+    <!-- Bottom Left: Minimap Radar -->
+    <div class="absolute bottom-3 left-3 sm:bottom-4 sm:left-4 flex flex-col gap-2">
+      <div class="glass-panel rounded-2xl p-1.5 border-amber-400/30">
+        <canvas id="minimap" width="150" height="150" class="w-28 h-28 sm:w-36 sm:h-36 rounded-xl bg-slate-900"></canvas>
+      </div>
+      <!-- Radio Widget -->
+      <button id="btn-radio" class="pointer-events-auto glass-panel rounded-2xl px-3 py-1.5 flex items-center gap-2 text-left hover:bg-white/10 transition max-w-[160px]">
+        <span class="text-sm">📻</span>
+        <div class="truncate">
+          <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Radio [R]</div>
+          <div id="hud-radio" class="text-xs font-bold text-amber-300 truncate">Radio Off</div>
+        </div>
+      </button>
+    </div>
+
+    <!-- Bottom Center: Contextual Interact Prompt -->
+    <div id="interact-prompt" class="hidden pointer-events-auto absolute bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2">
+      <button id="btn-interact" class="glass-panel pulse-glow rounded-2xl px-5 py-2.5 border-amber-400/70 flex items-center gap-2.5 text-sm font-bold text-white hover:scale-105 transition">
+        <span class="px-2 py-0.5 rounded-lg bg-amber-400 text-slate-950 font-extrabold text-xs">F</span>
+        <span id="interact-text">Enter Vehicle</span>
+      </button>
+    </div>
+
+    <!-- Bottom Right: Speedometer (Driving) -->
+    <div id="speedo-panel" class="hidden absolute bottom-3 right-3 sm:bottom-4 sm:right-4 glass-panel rounded-2xl px-4 py-3 text-right min-w-[130px]">
+      <div id="speedo-car" class="text-[10px] text-amber-300 font-bold uppercase tracking-wider">Sports Car</div>
+      <div class="flex items-baseline justify-end gap-1">
+        <span id="speedo-val" class="font-gta text-5xl font-bold text-white leading-none">0</span>
+        <span class="text-xs text-slate-400 font-semibold">KM/H</span>
+      </div>
+      <div class="text-[10px] text-slate-400 mt-0.5">Headlights [L] • Drift [Space]</div>
+    </div>
+
+    <!-- Mobile Touch Controls (shown on touch/small screens) -->
+    <div id="mobile-controls" class="sm:hidden pointer-events-auto fixed bottom-32 right-3 flex flex-col gap-2">
+      <button id="m-fwd" class="glass-panel w-12 h-12 rounded-full text-lg font-bold active:bg-amber-500/40">▲</button>
+      <div class="flex gap-2">
+        <button id="m-left" class="glass-panel w-12 h-12 rounded-full text-lg font-bold active:bg-amber-500/40">◀</button>
+        <button id="m-back" class="glass-panel w-12 h-12 rounded-full text-lg font-bold active:bg-amber-500/40">▼</button>
+        <button id="m-right" class="glass-panel w-12 h-12 rounded-full text-lg font-bold active:bg-amber-500/40">▶</button>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="hidden absolute top-20 left-1/2 -translate-x-1/2 glass-panel rounded-2xl px-5 py-2.5 border-emerald-400/50 text-sm font-bold text-emerald-300 shadow-2xl transition-all">
+      Welcome to Dhaka!
+    </div>
+  </div>
+
+  <!-- MODAL: Car Showroom (Dhaka Motors) -->
+  <div id="modal-showroom" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/65 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl max-w-2xl w-full p-6 border-amber-500/40 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <span class="text-[11px] uppercase tracking-widest text-amber-400 font-bold">Gulshan Avenue</span>
+          <h2 class="font-gta text-4xl font-bold text-white">DHAKA MOTORS SHOWROOM</h2>
+        </div>
+        <button data-close="modal-showroom" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-lg font-bold">×</button>
+      </div>
+      <div id="showroom-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: Tea Stall / Outfit Shop -->
+  <div id="modal-shop" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/65 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-6 border-emerald-500/40">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <span class="text-[11px] uppercase tracking-widest text-emerald-400 font-bold">Roadside Market</span>
+          <h2 class="font-gta text-4xl font-bold text-white">TEA STALL &amp; GEAR</h2>
+        </div>
+        <button data-close="modal-shop" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-lg font-bold">×</button>
+      </div>
+      <div class="space-y-2.5 mb-5">
+        <button onclick="buySnack('cha')" class="w-full glass-panel rounded-2xl p-3 flex items-center justify-between hover:bg-white/10 transition">
+          <div class="flex items-center gap-3"><span class="text-2xl">☕</span><div class="text-left"><b class="block text-sm">Masala Cha &amp; Singara</b><span class="text-xs text-slate-400">+35 Health</span></div></div>
+          <span class="font-bold text-emerald-400">৳150</span>
+        </button>
+        <button onclick="buySnack('biryani')" class="w-full glass-panel rounded-2xl p-3 flex items-center justify-between hover:bg-white/10 transition">
+          <div class="flex items-center gap-3"><span class="text-2xl">🍛</span><div class="text-left"><b class="block text-sm">Kacchi Biryani Plate</b><span class="text-xs text-slate-400">Full Health + Armor</span></div></div>
+          <span class="font-bold text-emerald-400">৳600</span>
+        </button>
+      </div>
+      <div class="text-xs uppercase tracking-wider text-slate-400 font-bold mb-2">Change Outfit Color (৳2,000)</div>
+      <div class="grid grid-cols-5 gap-2">
+        <button onclick="buyOutfit('#e11d48')" class="h-10 rounded-xl bg-rose-600 border-2 border-white/30 hover:scale-105 transition"></button>
+        <button onclick="buyOutfit('#2563eb')" class="h-10 rounded-xl bg-blue-600 border-2 border-white/30 hover:scale-105 transition"></button>
+        <button onclick="buyOutfit('#10b981')" class="h-10 rounded-xl bg-emerald-500 border-2 border-white/30 hover:scale-105 transition"></button>
+        <button onclick="buyOutfit('#f59e0b')" class="h-10 rounded-xl bg-amber-500 border-2 border-white/30 hover:scale-105 transition"></button>
+        <button onclick="buyOutfit('#8b5cf6')" class="h-10 rounded-xl bg-violet-500 border-2 border-white/30 hover:scale-105 transition"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Safehouse (Player Villa) -->
+  <div id="modal-house" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/65 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-6 border-sky-500/40">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <span class="text-[11px] uppercase tracking-widest text-sky-400 font-bold">Dhanmondi Residential</span>
+          <h2 class="font-gta text-4xl font-bold text-white">YOUR SAFEHOUSE VILLA</h2>
+        </div>
+        <button data-close="modal-house" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-lg font-bold">×</button>
+      </div>
+      <p class="text-sm text-slate-300 mb-5">Rest up, restore full health &amp; armor, switch the time of day, or save your progress to browser storage.</p>
+      <div class="space-y-2.5">
+        <button onclick="safehouseHeal()" class="btn-emerald w-full py-3 rounded-2xl text-sm">Rest &amp; Restore Health/Armor</button>
+        <button onclick="saveGame(true)" class="btn-gold w-full py-3 rounded-2xl text-sm">Save Progress (LocalStorage)</button>
+        <button onclick="toggleDayNight(); closeModal('modal-house');" class="glass-panel w-full py-3 rounded-2xl text-sm font-bold hover:bg-white/10">Toggle Day / Night</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Airport Flight Booking -->
+  <div id="modal-airport" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/65 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl max-w-lg w-full p-6 border-sky-400/40">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <span id="airport-subtitle" class="text-[11px] uppercase tracking-widest text-sky-400 font-bold">Hazrat Shahjalal International</span>
+          <h2 class="font-gta text-4xl font-bold text-white">INTERNATIONAL DEPARTURES</h2>
+        </div>
+        <button data-close="modal-airport" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-lg font-bold">×</button>
+      </div>
+      <div id="flight-list" class="space-y-3"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // DHAKA V: OPEN WORLD — Single-File 3D Game Engine (Three.js + Web Audio)
+    // =========================================================================
+
+    // ---------- Global Game State ----------
+    const SAVE_KEY = 'dhaka_v_save_v1';
+    const STATE = {
+      started: false,
+      money: 500000,
+      hp: 100,
+      armor: 70,
+      outfitColor: '#e11d48',
+      ownedCars: ['cng', 'sedan'],
+      isNight: false,
+      currentWorld: 'dhaka', // 'dhaka' | 'dubai' | 'london' | 'bangkok'
+      inVehicle: null,       // reference to vehicle object
+      headlightsOn: true,
+      radioIndex: 0,         // 0=Off, 1=Dhaka Lo-Fi, 2=Highway Synth, 3=Desi Beats
+      cameraYaw: 0,
+      cameraPitch: 0.28,
+      isDragging: false,
+      lastMouseX: 0,
+      lastMouseY: 0,
+      activeInteract: null,
+      missionActive: false,
+      missionTarget: null,
+      missionReward: 15000
+    };
+
+    const VEHICLE_SPECS = [
+      { id: 'cng',      name: 'Green CNG Auto',    price: 85000,  maxSpeed: 28, accel: 16, color: 0x059669, w: 1.5, h: 1.6, l: 2.8, desc: 'Iconic Dhaka 3-wheeler' },
+      { id: 'tuktuk',   name: 'Bangla Rickshaw',   price: 35000,  maxSpeed: 22, accel: 13, color: 0xf59e0b, w: 1.3, h: 1.7, l: 2.5, desc: 'Colorful city classic' },
+      { id: 'sedan',    name: 'Local Sedan',       price: 250000, maxSpeed: 38, accel: 20, color: 0xe2e8f0, w: 1.9, h: 1.35, l: 4.1, desc: 'Smooth Gulshan cruiser' },
+      { id: 'suv',      name: 'Heavy SUV 4x4',     price: 420000, maxSpeed: 42, accel: 22, color: 0x1e293b, w: 2.2, h: 1.85, l: 4.6, desc: 'Built for any road' },
+      { id: 'supercar', name: 'Luxury Sports Car', price: 750000, maxSpeed: 58, accel: 32, color: 0xe11d48, w: 2.05, h: 1.15, l: 4.4, desc: 'Highway speed demon' }
+    ];
+
+    const DESTINATIONS = [
+      { id: 'dhaka',   name: 'Dhaka, Bangladesh', code: 'DAC', price: 0,     desc: 'Home city • Hatirjheel & Gulshan', color: 'emerald' },
+      { id: 'dubai',   name: 'Dubai, UAE',        code: 'DXB', price: 45000, desc: 'Golden desert skyline & luxury towers', color: 'amber' },
+      { id: 'london',  name: 'London, UK',        code: 'LHR', price: 85000, desc: 'Foggy riverfront & iconic clock tower', color: 'sky' },
+      { id: 'bangkok', name: 'Bangkok, Thailand', code: 'BKK', price: 32000, desc: 'Neon canal district & vibrant streets', color: 'fuchsia' }
+    ];
+
+    // Zones of Interest (coordinates updated per world)
+    let ZONES = [];
+
+    // Input Tracking
+    const KEYS = {};
+    const TOUCH = { fwd: false, back: false, left: false, right: false };
+
+    // Three.js Globals
+    let scene, camera, renderer, sunLight, hemiLight, worldGroup, trafficGroup, pickupGroup;
+    let playerMesh, playerHead, playerBody, playerLegs = [];
+    let vehicles = [];
+    let trafficCars = [];
+    let pickups = [];
+    let missionBeacon = null;
+    let minimapCtx;
+    let clock = new THREE.Clock();
+
+    // =========================================================================
+    // PROCEDURAL CANVAS TEXTURES (No external image URLs — Vercel safe!)
+    // =========================================================================
+    function createAsphaltTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#2b3038';
+      ctx.fillRect(0, 0, 256, 256);
+      // Subtle grain
+      for (let i = 0; i < 2000; i++) {
+        const v = 35 + Math.floor(Math.random() * 25);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+      }
+      // Dashed yellow center line
+      ctx.fillStyle = '#eab308';
+      for (let y = 0; y < 256; y += 64) {
+        ctx.fillRect(124, y + 8, 8, 36);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createBuildingTexture(baseColor = '#475569', windowColor = '#fef08a') {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseColor;
+      ctx.fillRect(0, 0, 256, 256);
+      // Subtle horizontal floor bands
+      for (let y = 0; y < 256; y += 32) {
+        ctx.fillStyle = 'rgba(0,0,0,0.16)';
+        ctx.fillRect(0, y, 256, 4);
+      }
+      // Windows
+      for (let y = 10; y < 256; y += 32) {
+        for (let x = 12; x < 248; x += 32) {
+          const lit = Math.random() > 0.35;
+          ctx.fillStyle = lit ? windowColor : '#1e293b';
+          ctx.fillRect(x, y, 18, 16);
+          ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+          ctx.strokeRect(x, y, 18, 16);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createBillboardTexture(title, subtitle, bg = '#065f46', accent = '#fbbf24') {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 192;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 512, 192);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(8, 8, 496, 176);
+      ctx.fillStyle = accent;
+      ctx.font = 'bold 54px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(title, 256, 92);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.fillText(subtitle, 256, 145);
+      return new THREE.CanvasTexture(c);
+    }
+
+    // =========================================================================
+    // WEB AUDIO API RADIO (3 Procedural Stations + Off, Zero External Files)
+    // =========================================================================
+    let audioCtx = null;
+    let radioTimer = null;
+    let radioStep = 0;
+    const RADIO_NAMES = ['Radio Off', 'Dhaka Lo-Fi', 'Highway Synth', 'Desi Beats'];
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playTone(freq, duration, type = 'sine', vol = 0.06) {
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function updateRadioPlayback() {
+      if (radioTimer) { clearInterval(radioTimer); radioTimer = null; }
+      document.getElementById('hud-radio').textContent = RADIO_NAMES[STATE.radioIndex];
+      if (STATE.radioIndex === 0) return;
+      ensureAudio();
+
+      const intervalMs = STATE.radioIndex === 1 ? 360 : STATE.radioIndex === 2 ? 210 : 190;
+      radioTimer = setInterval(() => {
+        if (!STATE.started || STATE.radioIndex === 0) return;
+        const s = radioStep++;
+        if (STATE.radioIndex === 1) {
+          // Dhaka Lo-Fi (chill chords)
+          const notes = [261.6, 329.6, 392.0, 493.9, 293.7, 349.2, 440.0, 392.0];
+          if (s % 2 === 0) playTone(notes[(s / 2) % notes.length], 0.55, 'triangle', 0.045);
+          if (s % 4 === 0) playTone(110, 0.25, 'sine', 0.08);
+        } else if (STATE.radioIndex === 2) {
+          // Highway Synth (upbeat synthwave)
+          const bass = [110, 110, 130.8, 130.8, 98, 98, 146.8, 146.8];
+          playTone(bass[s % bass.length], 0.18, 'sawtooth', 0.032);
+          if (s % 2 === 1) playTone(bass[s % bass.length] * 4, 0.12, 'square', 0.015);
+        } else if (STATE.radioIndex === 3) {
+          // Desi Beats (rhythmic tabla-inspired groove)
+          const pattern = [146.8, 0, 220, 164.8, 196, 0, 293.7, 220];
+          if (pattern[s % pattern.length] > 0) {
+            playTone(pattern[s % pattern.length], 0.16, 'triangle', 0.06);
+          }
+          if (s % 4 === 0) playTone(90, 0.2, 'sine', 0.09);
+        }
+      }, intervalMs);
+    }
+
+    function cycleRadio() {
+      STATE.radioIndex = (STATE.radioIndex + 1) % RADIO_NAMES.length;
+      updateRadioPlayback();
+      showToast('Radio: ' + RADIO_NAMES[STATE.radioIndex]);
+    }
+
+    // =========================================================================
+    // INIT THREE.JS SCENE
+    // =========================================================================
+    function initScene() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x87ceeb);
+      scene.fog = new THREE.FogExp2(0x9bd3ec, 0.0042);
+
+      camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 650);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      document.getElementById('game-container').appendChild(renderer.domElement);
+
+      // Lighting
+      hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 0.85);
+      scene.add(hemiLight);
+
+      sunLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+      sunLight.position.set(80, 140, 60);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      sunLight.shadow.camera.near = 10;
+      sunLight.shadow.camera.far = 360;
+      const d = 140;
+      sunLight.shadow.camera.left = -d;
+      sunLight.shadow.camera.right = d;
+      sunLight.shadow.camera.top = d;
+      sunLight.shadow.camera.bottom = -d;
+      scene.add(sunLight);
+
+      worldGroup = new THREE.Group();
+      trafficGroup = new THREE.Group();
+      pickupGroup = new THREE.Group();
+      scene.add(worldGroup, trafficGroup, pickupGroup);
+
+      buildPlayer();
+      buildWorld('dhaka');
+      minimapCtx = document.getElementById('minimap').getContext('2d');
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    // =========================================================================
+    // PLAYER CHARACTER
+    // =========================================================================
+    function buildPlayer() {
+      playerMesh = new THREE.Group();
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xc68642, roughness: 0.7 });
+      const shirtMat = new THREE.MeshStandardMaterial({ color: STATE.outfitColor, roughness: 0.6 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+
+      playerBody = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.75, 0.36), shirtMat);
+      playerBody.position.y = 1.15;
+      playerBody.castShadow = true;
+      playerMesh.add(playerBody);
+
+      playerHead = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), skinMat);
+      playerHead.position.y = 1.78;
+      playerHead.castShadow = true;
+      playerMesh.add(playerHead);
+
+      const legL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.72, 0.24), pantsMat);
+      legL.position.set(-0.16, 0.42, 0);
+      legL.castShadow = true;
+      const legR = legL.clone();
+      legR.position.x = 0.16;
+      playerMesh.add(legL, legR);
+      playerLegs = [legL, legR];
+
+      playerMesh.position.set(0, 0, 12);
+      scene.add(playerMesh);
+    }
+
+    // =========================================================================
+    // VEHICLE BUILDER
+    // =========================================================================
+    function createVehicle(spec, x, z, rotY = 0) {
+      const group = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: spec.color, metalness: 0.45, roughness: 0.3 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.15 });
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
+
+      // Chassis
+      const base = new THREE.Mesh(new THREE.BoxGeometry(spec.w, spec.h * 0.55, spec.l), bodyMat);
+      base.position.y = 0.55 + spec.h * 0.22;
+      base.castShadow = true;
+      group.add(base);
+
+      // Cabin
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.86, spec.h * 0.48, spec.l * 0.58), glassMat);
+      cabin.position.set(0, base.position.y + spec.h * 0.42, -spec.l * 0.05);
+      cabin.castShadow = true;
+      group.add(cabin);
+
+      // CNG / Rickshaw roof accent
+      if (spec.id === 'cng' || spec.id === 'tuktuk') {
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.9, 0.12, spec.l * 0.65),
+          new THREE.MeshStandardMaterial({ color: spec.id === 'cng' ? 0x10b981 : 0xfbbf24 }));
+        roof.position.set(0, cabin.position.y + spec.h * 0.26, -spec.l * 0.05);
+        group.add(roof);
+      }
+
+      // Wheels
+      const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 12);
+      wheelGeo.rotateZ(Math.PI / 2);
+      const offsets = [
+        [-spec.w * 0.48, 0.32,  spec.l * 0.32],
+        [ spec.w * 0.48, 0.32,  spec.l * 0.32],
+        [-spec.w * 0.48, 0.32, -spec.l * 0.32],
+        [ spec.w * 0.48, 0.32, -spec.l * 0.32]
+      ];
+      offsets.forEach(([ox, oy, oz]) => {
+        const w = new THREE.Mesh(wheelGeo, wheelMat);
+        w.position.set(ox, oy, oz);
+        w.castShadow = true;
+        group.add(w);
+      });
+
+      // Headlights
+      const hlMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+      const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.1), hlMat);
+      hlL.position.set(-spec.w * 0.32, base.position.y, spec.l * 0.5);
+      const hlR = hlL.clone();
+      hlR.position.x = spec.w * 0.32;
+      group.add(hlL, hlR);
+
+      group.position.set(x, 0, z);
+      group.rotation.y = rotY;
+      worldGroup.add(group);
+
+      const vObj = { spec, mesh: group, speed: 0, hlL, hlR };
+      vehicles.push(vObj);
+      return vObj;
+    }
+
+    // =========================================================================
+    // WORLD BUILDER (Dhaka + International Destinations)
+    // =========================================================================
+    function clearGroup(g) {
+      while (g.children.length > 0) g.remove(g.children[0]);
+    }
+
+    function addMarkerZone(id, label, icon, x, z, color, action) {
+      const ringGeo = new THREE.RingGeometry(2.6, 3.2, 32);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ringMat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.position.set(x, 0.08, z);
+      worldGroup.add(ring);
+
+      const pillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.15, 0.15, 6, 12),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35 })
+      );
+      pillar.position.set(x, 3, z);
+      worldGroup.add(pillar);
+
+      ZONES.push({ id, label, icon, x, z, radius: 5.5, color: '#' + new THREE.Color(color).getHexString(), action, ring });
+    }
+
+    function addBillboard(x, z, rotY, title, subtitle, bg, accent) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 8, 8), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+      pole.position.set(x, 4, z);
+      const board = new THREE.Mesh(
+        new THREE.BoxGeometry(10, 3.8, 0.35),
+        new THREE.MeshBasicMaterial({ map: createBillboardTexture(title, subtitle, bg, accent) })
+      );
+      board.position.set(x, 8.2, z);
+      board.rotation.y = rotY;
+      worldGroup.add(pole, board);
+    }
+
+    function addTree(x, z, scale = 1) {
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25 * scale, 0.35 * scale, 2.2 * scale, 8),
+        new THREE.MeshStandardMaterial({ color: 0x78350f }));
+      trunk.position.set(x, 1.1 * scale, z);
+      trunk.castShadow = true;
+      const leaves = new THREE.Mesh(new THREE.DodecahedronGeometry(1.6 * scale, 0),
+        new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.9 }));
+      leaves.position.set(x, 3.0 * scale, z);
+      leaves.castShadow = true;
+      worldGroup.add(trunk, leaves);
+    }
+
+    function buildWorld(worldId) {
+      STATE.currentWorld = worldId;
+      STATE.inVehicle = null;
+      vehicles = [];
+      trafficCars = [];
+      pickups = [];
+      ZONES = [];
+      clearGroup(worldGroup);
+      clearGroup(trafficGroup);
+      clearGroup(pickupGroup);
+
+      const asphaltTex = createAsphaltTexture();
+      asphaltTex.repeat.set(1, 18);
+
+      if (worldId === 'dhaka') {
+        document.getElementById('hud-location').textContent = 'Dhaka — Gulshan & Hatirjheel';
+        document.getElementById('airport-subtitle').textContent = 'Hazrat Shahjalal International';
+        applyAtmosphere(STATE.isNight ? 'night' : 'day');
+
+        // Lush ground
+        const ground = new THREE.Mesh(new THREE.PlaneGeometry(360, 360),
+          new THREE.MeshStandardMaterial({ color: 0x1e5c3a, roughness: 0.95 }));
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        worldGroup.add(ground);
+
+        // Wide Grid Avenues
+        const roadMat = new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.85 });
+        const nsCoords = [-60, 0, 60];
+        nsCoords.forEach(x => {
+          const r = new THREE.Mesh(new THREE.PlaneGeometry(14, 300), roadMat);
+          r.rotation.x = -Math.PI / 2;
+          r.position.set(x, 0.03, 0);
+          r.receiveShadow = true;
+          worldGroup.add(r);
+        });
+        const ewCoords = [-60, 0, 60];
+        ewCoords.forEach(z => {
+          const r = new THREE.Mesh(new THREE.PlaneGeometry(300, 14), roadMat);
+          r.rotation.x = -Math.PI / 2;
+          r.rotation.z = Math.PI / 2;
+          r.position.set(0, 0.035, z);
+          r.receiveShadow = true;
+          worldGroup.add(r);
+        });
+
+        // Hatirjheel-style Lake & Bridge
+        const lake = new THREE.Mesh(new THREE.PlaneGeometry(42, 42),
+          new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.5, roughness: 0.2 }));
+        lake.rotation.x = -Math.PI / 2;
+        lake.position.set(30, 0.05, 30);
+        worldGroup.add(lake);
+
+        const bridgeArch = new THREE.Mesh(new THREE.TorusGeometry(11, 0.65, 8, 28, Math.PI),
+          new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+        bridgeArch.position.set(30, 0.2, 30);
+        worldGroup.add(bridgeArch);
+
+        // Gulshan High-Rises
+        const bTex1 = createBuildingTexture('#334155', '#fef08a');
+        const bTex2 = createBuildingTexture('#475569', '#bae6fd');
+        const bTex3 = createBuildingTexture('#78350f', '#fed7aa');
+        const bldgMats = [
+          new THREE.MeshStandardMaterial({ map: bTex1 }),
+          new THREE.MeshStandardMaterial({ map: bTex2 }),
+          new THREE.MeshStandardMaterial({ map: bTex3 })
+        ];
+        const blocks = [
+          [-30, -30, 22, 36, 22], [-30, 30, 18, 20, 18], [30, -30, 24, 42, 24],
+          [-90, -30, 20, 26, 20], [-90, 30, 18, 18, 18], [90, -30, 22, 30, 22],
+          [30, -90, 26, 38, 20], [-30, -90, 20, 24, 20]
+        ];
+        blocks.forEach(([bx, bz, bw, bh, bd], i) => {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), bldgMats[i % bldgMats.length]);
+          m.position.set(bx, bh / 2, bz);
+          m.castShadow = true;
+          m.receiveShadow = true;
+          worldGroup.add(m);
+        });
+
+        // Player Safehouse Villa (Dhanmondi)
+        const villa = new THREE.Mesh(new THREE.BoxGeometry(16, 7, 12),
+          new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 }));
+        villa.position.set(-85, 3.5, 85);
+        villa.castShadow = true;
+        worldGroup.add(villa);
+        const villaRoof = new THREE.Mesh(new THREE.BoxGeometry(17.5, 0.8, 13.5),
+          new THREE.MeshStandardMaterial({ color: 0x0f766e }));
+        villaRoof.position.set(-85, 7.2, 85);
+        worldGroup.add(villaRoof);
+
+        // Airport Runway + Control Tower + Parked Airplane
+        const runway = new THREE.Mesh(new THREE.PlaneGeometry(18, 120),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 }));
+        runway.rotation.x = -Math.PI / 2;
+        runway.position.set(108, 0.04, 40);
+        worldGroup.add(runway);
+        const tower = new THREE.Mesh(new THREE.BoxGeometry(8, 26, 8),
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+        tower.position.set(126, 13, 20);
+        tower.castShadow = true;
+        worldGroup.add(tower);
+        const planeBody = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 18, 12),
+          new THREE.MeshStandardMaterial({ color: 0xffffff }));
+        planeBody.rotation.x = Math.PI / 2;
+        planeBody.position.set(108, 2.5, 68);
+        worldGroup.add(planeBody);
+        const planeWing = new THREE.Mesh(new THREE.BoxGeometry(20, 0.35, 3.2),
+          new THREE.MeshStandardMaterial({ color: 0x059669 }));
+        planeWing.position.set(108, 2.4, 68);
+        worldGroup.add(planeWing);
+
+        // Colorful Bangladeshi Billboards
+        addBillboard(-14, -12, 0, 'DHAKA MOTORS', 'Buy Supercars & CNGs', '#0f172a', '#f59e0b');
+        addBillboard(16, 48, Math.PI, 'TEA STALL', 'Hot Masala Cha • ৳150', '#065f46', '#fde047');
+        addBillboard(86, 12, -Math.PI / 2, 'FLY BIMAN', 'Dubai • London • Bangkok', '#0c4a6e', '#38bdf8');
+
+        // Lush Trees
+        for (let i = 0; i < 36; i++) {
+          const tx = (Math.random() - 0.5) * 210;
+          const tz = (Math.random() - 0.5) * 210;
+          if (Math.abs(tx) < 12 || Math.abs(tz) < 12 || Math.abs(tx - 60) < 12 || Math.abs(tx + 60) < 12) continue;
+          addTree(tx, tz, 0.8 + Math.random() * 0.7);
+        }
+
+        // Interactive Zones
+        addMarkerZone('house',    'Safehouse Villa',      '🏠', -75, 85,  0x38bdf8, () => openModal('modal-house'));
+        addMarkerZone('showroom', 'Dhaka Motors Showroom','🚗', -14, -8,  0xf59e0b, () => { renderShowroom(); openModal('modal-showroom'); });
+        addMarkerZone('shop',     'Tea Stall & Gear',     '☕', 14,  48,  0x10b981, () => openModal('modal-shop'));
+        addMarkerZone('airport',  'International Airport','✈️', 94,  40,  0x818cf8, () => { renderFlights(); openModal('modal-airport'); });
+
+        // Spawn Starter Vehicles
+        createVehicle(VEHICLE_SPECS[0], 4, 8, 0);        // CNG
+        createVehicle(VEHICLE_SPECS[2], -4, 24, 0);      // Sedan
+        createVehicle(VEHICLE_SPECS[4], -18, 2, Math.PI / 2); // Sports Car
+
+        // Ambient Traffic
+        for (let i = 0; i < 6; i++) {
+          const tSpec = VEHICLE_SPECS[i % 3];
+          const tc = new THREE.Mesh(
+            new THREE.BoxGeometry(tSpec.w, tSpec.h * 0.7, tSpec.l),
+            new THREE.MeshStandardMaterial({ color: tSpec.color })
+          );
+          tc.position.set(i % 2 === 0 ? 3.5 : -3.5, 0.9, -90 + i * 32);
+          tc.castShadow = true;
+          trafficGroup.add(tc);
+          trafficCars.push({ mesh: tc, dir: i % 2 === 0 ? 1 : -1, speed: 9 + Math.random() * 6 });
+        }
+
+        // Cash Pickups around the city
+        [[18, 12], [-28, 12], [45, -18], [-55, -55], [12, 72], [75, -12]].forEach(([px, pz]) => {
+          const p = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0),
+            new THREE.MeshBasicMaterial({ color: 0x10b981 }));
+          p.position.set(px, 1.3, pz);
+          pickupGroup.add(p);
+          pickups.push({ mesh: p, amount: 12000 + Math.floor(Math.random() * 15000) });
+        });
+
+        playerMesh.position.set(0, 0, 12);
+      } else {
+        // Stylized International Destination Worlds (Dubai, London, Bangkok)
+        const cfg = {
+          dubai:   { label: 'Dubai, UAE', ground: 0xd4a373, sky: 0xfde68a, fog: 0xfbbf24, towerColor: 0xfef3c7, accent: 0xf59e0b },
+          london:  { label: 'London, UK', ground: 0x334155, sky: 0x94a3b8, fog: 0x64748b, towerColor: 0x475569, accent: 0x38bdf8 },
+          bangkok: { label: 'Bangkok, Thailand', ground: 0x1e1b4b, sky: 0x312e81, fog: 0x4c1d95, towerColor: 0x4338ca, accent: 0xe879f9 }
+        }[worldId];
+
+        document.getElementById('hud-location').textContent = cfg.label;
+        document.getElementById('airport-subtitle').textContent = cfg.label + ' International';
+        scene.background = new THREE.Color(cfg.sky);
+        scene.fog = new THREE.FogExp2(cfg.fog, 0.0055);
+
+        const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240),
+          new THREE.MeshStandardMaterial({ color: cfg.ground, roughness: 0.9 }));
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        worldGroup.add(ground);
+
+        const road = new THREE.Mesh(new THREE.PlaneGeometry(16, 200),
+          new THREE.MeshStandardMaterial({ map: asphaltTex }));
+        road.rotation.x = -Math.PI / 2;
+        road.position.y = 0.04;
+        worldGroup.add(road);
+
+        // Signature Skyline
+        const bMat = new THREE.MeshStandardMaterial({ color: cfg.towerColor, metalness: 0.4, roughness: 0.35 });
+        for (let i = -3; i <= 3; i++) {
+          const h = (i === 0 ? 75 : 22 + Math.abs(i) * 8);
+          const tL = new THREE.Mesh(new THREE.BoxGeometry(14, h, 14), bMat);
+          tL.position.set(-24, h / 2, i * 24);
+          tL.castShadow = true;
+          const tR = tL.clone();
+          tR.position.x = 24;
+          worldGroup.add(tL, tR);
+        }
+
+        addMarkerZone('airport', 'Return Flight Terminal', '✈️', 0, -28, cfg.accent, () => { renderFlights(); openModal('modal-airport'); });
+        createVehicle(VEHICLE_SPECS[4], 5, 0, 0); // Free rental sports car
+        playerMesh.position.set(0, 0, 14);
+      }
+
+      spawnDeliveryMission();
+    }
+
+    // =========================================================================
+    // MISSIONS & ECONOMY
+    // =========================================================================
+    function spawnDeliveryMission() {
+      if (missionBeacon) { scene.remove(missionBeacon); missionBeacon = null; }
+      if (STATE.currentWorld !== 'dhaka') {
+        STATE.missionActive = false;
+        document.getElementById('hud-mission').classList.add('hidden');
+        return;
+      }
+      const spots = [[58, 0], [-58, 0], [0, -58], [0, 58], [58, -58]];
+      const s = spots[Math.floor(Math.random() * spots.length)];
+      STATE.missionTarget = { x: s[0], z: s[1] };
+      STATE.missionActive = true;
+      missionBeacon = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.8, 1.8, 14, 16),
+        new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.38 })
+      );
+      missionBeacon.position.set(s[0], 7, s[1]);
+      scene.add(missionBeacon);
+      document.getElementById('hud-mission').classList.remove('hidden');
+      document.getElementById('hud-mission-text').textContent = `Drive to green beacon (+৳${STATE.missionReward.toLocaleString()})`;
+    }
+
+    // =========================================================================
+    // DAY / NIGHT ATMOSPHERE
+    // =========================================================================
+    function applyAtmosphere(mode) {
+      STATE.isNight = mode === 'night';
+      if (STATE.isNight) {
+        scene.background = new THREE.Color(0x0b1120);
+        scene.fog = new THREE.FogExp2(0x0f172a, 0.006);
+        sunLight.intensity = 0.25;
+        sunLight.color.setHex(0x93c5fd);
+        hemiLight.intensity = 0.32;
+        document.getElementById('hud-time').textContent = 'Nighttime • City Lights';
+      } else {
+        scene.background = new THREE.Color(0x87ceeb);
+        scene.fog = new THREE.FogExp2(0x9bd3ec, 0.0042);
+        sunLight.intensity = 1.35;
+        sunLight.color.setHex(0xfffbeb);
+        hemiLight.intensity = 0.85;
+        document.getElementById('hud-time').textContent = 'Daytime • Clear';
+      }
+    }
+    function toggleDayNight() {
+      applyAtmosphere(STATE.isNight ? 'day' : 'night');
+      showToast(STATE.isNight ? 'Night mode enabled' : 'Daytime enabled');
+    }
+
+    // =========================================================================
+    // UI MODALS, SHOPS, SHOWROOM, FLIGHTS
+    // =========================================================================
+    function updateHUD() {
+      document.getElementById('hud-money').textContent = '৳' + STATE.money.toLocaleString();
+      document.getElementById('hud-hp').style.width = Math.max(0, Math.min(100, STATE.hp)) + '%';
+      document.getElementById('hud-armor').style.width = Math.max(0, Math.min(100, STATE.armor)) + '%';
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function openModal(id) {
+      const m = document.getElementById(id);
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+    function closeModal(id) {
+      const m = document.getElementById(id);
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+    document.querySelectorAll('[data-close]').forEach(btn => {
+      btn.addEventListener('click', () => closeModal(btn.dataset.close));
+    });
+
+    function renderShowroom() {
+      const list = document.getElementById('showroom-list');
+      list.innerHTML = '';
+      VEHICLE_SPECS.forEach(v => {
+        const owned = STATE.ownedCars.includes(v.id);
+        const card = document.createElement('div');
+        card.className = 'glass-panel rounded-2xl p-4 flex flex-col justify-between gap-2 border border-white/10';
+        card.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between">
+              <b class="text-white text-sm">${v.name}</b>
+              <span class="w-4 h-4 rounded-full border border-white/40" style="background:#${v.color.toString(16).padStart(6,'0')}"></span>
+            </div>
+            <p class="text-xs text-slate-400 mt-0.5">${v.desc}</p>
+            <div class="text-[11px] text-amber-300 mt-1">Top Speed: ${v.maxSpeed * 3} km/h</div>
+          </div>
+          <button class="${owned ? 'btn-emerald' : 'btn-gold'} w-full py-2 rounded-xl text-xs font-bold mt-2">
+            ${owned ? 'SPAWN VEHICLE' : 'BUY • ৳' + v.price.toLocaleString()}
+          </button>
+        `;
+        card.querySelector('button').onclick = () => {
+          if (!owned) {
+            if (STATE.money < v.price) { showToast('Not enough cash!'); return; }
+            STATE.money -= v.price;
+            STATE.ownedCars.push(v.id);
+            updateHUD();
+            saveGame(false);
+            showToast('Purchased ' + v.name + '!');
+          }
+          const px = playerMesh.position.x + 4;
+          const pz = playerMesh.position.z + 2;
+          const spawned = createVehicle(v, px, pz, 0);
+          enterVehicle(spawned);
+          closeModal('modal-showroom');
+        };
+        list.appendChild(card);
+      });
+    }
+
+    function buySnack(type) {
+      if (type === 'cha') {
+        if (STATE.money < 150) return showToast('Not enough cash!');
+        STATE.money -= 150;
+        STATE.hp = Math.min(100, STATE.hp + 35);
+        showToast('Enjoyed Masala Cha & Singara!');
+      } else {
+        if (STATE.money < 600) return showToast('Not enough cash!');
+        STATE.money -= 600;
+        STATE.hp = 100; STATE.armor = 100;
+        showToast('Kacchi Biryani! Full HP & Armor!');
+      }
+      updateHUD();
+    }
+
+    function buyOutfit(colorHex) {
+      if (STATE.money < 2000) return showToast('Not enough cash!');
+      STATE.money -= 2000;
+      STATE.outfitColor = colorHex;
+      playerBody.material.color.set(colorHex);
+      updateHUD();
+      showToast('Fresh outfit equipped!');
+    }
+
+    function safehouseHeal() {
+      STATE.hp = 100; STATE.armor = 100;
+      updateHUD();
+      showToast('Rested at villa! Health & Armor full.');
+      closeModal('modal-house');
+    }
+
+    function renderFlights() {
+      const list = document.getElementById('flight-list');
+      list.innerHTML = '';
+      DESTINATIONS.forEach(d => {
+        if (d.id === STATE.currentWorld) return;
+        const row = document.createElement('div');
+        row.className = 'glass-panel rounded-2xl p-3.5 flex items-center justify-between border border-white/10';
+        row.innerHTML = `
+          <div>
+            <b class="text-white text-sm">${d.name} (${d.code})</b>
+            <p class="text-xs text-slate-400">${d.desc}</p>
+          </div>
+          <button class="btn-gold px-4 py-2 rounded-xl text-xs font-bold">
+            ${d.price === 0 ? 'RETURN FREE' : 'FLY • ৳' + d.price.toLocaleString()}
+          </button>
+        `;
+        row.querySelector('button').onclick = () => bookFlight(d);
+        list.appendChild(row);
+      });
+    }
+
+    function bookFlight(dest) {
+      if (STATE.money < dest.price) return showToast('Not enough cash for ticket!');
+      STATE.money -= dest.price;
+      updateHUD();
+      closeModal('modal-airport');
+
+      const cs = document.getElementById('flight-cutscene');
+      const bar = document.getElementById('flight-progress');
+      document.getElementById('flight-title').textContent = `FLYING TO ${dest.code}`;
+      document.getElementById('flight-subtitle').textContent = `En route to ${dest.name}...`;
+      cs.classList.remove('hidden');
+      cs.classList.add('flex');
+      bar.style.width = '0%';
+
+      let p = 0;
+      const iv = setInterval(() => {
+        p += 8;
+        bar.style.width = Math.min(100, p) + '%';
+        if (p >= 100) {
+          clearInterval(iv);
+          buildWorld(dest.id);
+          cs.classList.add('hidden');
+          cs.classList.remove('flex');
+          showToast('Welcome to ' + dest.name + '!');
+        }
+      }, 110);
+    }
+
+    // =========================================================================
+    // SAVE / LOAD (LocalStorage)
+    // =========================================================================
+    function saveGame(notify = true) {
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify({
+          money: STATE.money,
+          ownedCars: STATE.ownedCars,
+          outfitColor: STATE.outfitColor
+        }));
+        if (notify) showToast('Game saved to browser storage!');
+      } catch (e) {}
+    }
+    function loadGame() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (typeof data.money === 'number') STATE.money = data.money;
+        if (Array.isArray(data.ownedCars)) STATE.ownedCars = data.ownedCars;
+        if (data.outfitColor) {
+          STATE.outfitColor = data.outfitColor;
+          playerBody.material.color.set(data.outfitColor);
+        }
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // VEHICLE ENTER / EXIT & INTERACTION
+    // =========================================================================
+    function enterVehicle(v) {
+      STATE.inVehicle = v;
+      playerMesh.visible = false;
+      document.getElementById('speedo-panel').classList.remove('hidden');
+      document.getElementById('speedo-car').textContent = v.spec.name;
+      showToast('Entered ' + v.spec.name + ' (Press F to exit)');
+    }
+
+    function exitVehicle() {
+      if (!STATE.inVehicle) return;
+      const v = STATE.inVehicle;
+      playerMesh.position.set(v.mesh.position.x + 2.4, 0, v.mesh.position.z);
+      playerMesh.visible = true;
+      v.speed = 0;
+      STATE.inVehicle = null;
+      document.getElementById('speedo-panel').classList.add('hidden');
+    }
+
+    function handleInteract() {
+      if (STATE.inVehicle) { exitVehicle(); return; }
+      if (STATE.activeInteract) {
+        STATE.activeInteract();
+      }
+    }
+
+    // =========================================================================
+    // MINIMAP RADAR
+    // =========================================================================
+    function drawMinimap() {
+      const ctx = minimapCtx;
+      const w = 150, h = 150;
+      const pos = STATE.inVehicle ? STATE.inVehicle.mesh.position : playerMesh.position;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, w, h);
+
+      const scale = 0.72;
+      const toMap = (wx, wz) => [w / 2 + (wx - pos.x) * scale, h / 2 + (wz - pos.z) * scale];
+
+      // Roads
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 6;
+      [-60, 0, 60].forEach(c => {
+        const [rx] = toMap(c, 0);
+        ctx.beginPath(); ctx.moveTo(rx, 0); ctx.lineTo(rx, h); ctx.stroke();
+        const [, rz] = toMap(0, c);
+        ctx.beginPath(); ctx.moveTo(0, rz); ctx.lineTo(w, rz); ctx.stroke();
+      });
+
+      // Zones
+      ZONES.forEach(z => {
+        const [zx, zy] = toMap(z.x, z.z);
+        ctx.fillStyle = z.color;
+        ctx.beginPath(); ctx.arc(zx, zy, 5, 0, Math.PI * 2); ctx.fill();
+      });
+
+      // Mission beacon
+      if (STATE.missionActive && STATE.missionTarget) {
+        const [mx, my] = toMap(STATE.missionTarget.x, STATE.missionTarget.z);
+        ctx.fillStyle = '#10b981';
+        ctx.beginPath(); ctx.arc(mx, my, 4.5, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // Player Arrow
+      ctx.save();
+      ctx.translate(w / 2, h / 2);
+      ctx.rotate(-STATE.cameraYaw);
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(5, 5); ctx.lineTo(-5, 5); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // MAIN GAME LOOP
+    // =========================================================================
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (STATE.started) {
+        const fwd = KEYS['KeyW'] || KEYS['ArrowUp'] || TOUCH.fwd;
+        const back = KEYS['KeyS'] || KEYS['ArrowDown'] || TOUCH.back;
+        const left = KEYS['KeyA'] || KEYS['ArrowLeft'] || TOUCH.left;
+        const right = KEYS['KeyD'] || KEYS['ArrowRight'] || TOUCH.right;
+        const sprint = KEYS['ShiftLeft'] || KEYS['ShiftRight'];
+        const brake = KEYS['Space'];
+
+        let targetPos = playerMesh.position;
+
+        if (STATE.inVehicle) {
+          const v = STATE.inVehicle;
+          const acc = v.spec.accel;
+          if (fwd) v.speed += acc * dt;
+          else if (back) v.speed -= acc * 0.7 * dt;
+          else v.speed *= (1 - 1.8 * dt);
+
+          if (brake) v.speed *= (1 - 4.5 * dt);
+          v.speed = Math.max(-v.spec.maxSpeed * 0.4, Math.min(v.spec.maxSpeed, v.speed));
+
+          const steer = (left ? 1 : 0) - (right ? 1 : 0);
+          if (Math.abs(v.speed) > 0.6) {
+            v.mesh.rotation.y += steer * 2.1 * dt * (v.speed >= 0 ? 1 : -1);
+          }
+          v.mesh.position.x += Math.sin(v.mesh.rotation.y) * v.speed * dt;
+          v.mesh.position.z += Math.cos(v.mesh.rotation.y) * v.speed * dt;
+          targetPos = v.mesh.position;
+          STATE.cameraYaw += (v.mesh.rotation.y - STATE.cameraYaw) * Math.min(1, dt * 3.5);
+
+          // Speedometer
+          document.getElementById('speedo-val').textContent = Math.round(Math.abs(v.speed) * 3.2);
+
+          // Headlights
+          v.hlL.visible = v.hlR.visible = STATE.headlightsOn;
+        } else {
+          // On-foot movement
+          const moveSpeed = sprint ? 14 : 8.5;
+          let mx = 0, mz = 0;
+          if (fwd) { mx += Math.sin(STATE.cameraYaw); mz += Math.cos(STATE.cameraYaw); }
+          if (back) { mx -= Math.sin(STATE.cameraYaw); mz -= Math.cos(STATE.cameraYaw); }
+          if (left) { mx += Math.cos(STATE.cameraYaw); mz -= Math.sin(STATE.cameraYaw); }
+          if (right) { mx -= Math.cos(STATE.cameraYaw); mz += Math.sin(STATE.cameraYaw); }
+          const len = Math.hypot(mx, mz);
+          if (len > 0) {
+            mx /= len; mz /= len;
+            playerMesh.position.x += mx * moveSpeed * dt;
+            playerMesh.position.z += mz * moveSpeed * dt;
+            playerMesh.rotation.y = Math.atan2(mx, mz);
+            const swing = Math.sin(performance.now() * 0.012) * 0.45;
+            playerLegs[0].rotation.x = swing;
+            playerLegs[1].rotation.x = -swing;
+          } else {
+            playerLegs[0].rotation.x *= 0.8;
+            playerLegs[1].rotation.x *= 0.8;
+          }
+          targetPos = playerMesh.position;
+        }
+
+        // Smooth Third-Person Camera
+        const camDist = STATE.inVehicle ? 11.5 : 7.2;
+        const camHeight = STATE.inVehicle ? 4.8 : 3.6;
+        const desiredCamX = targetPos.x - Math.sin(STATE.cameraYaw) * camDist;
+        const desiredCamZ = targetPos.z - Math.cos(STATE.cameraYaw) * camDist;
+        const desiredCamY = targetPos.y + camHeight + STATE.cameraPitch * 3.5;
+        camera.position.lerp(new THREE.Vector3(desiredCamX, desiredCamY, desiredCamZ), Math.min(1, dt * 6));
+        camera.lookAt(targetPos.x, targetPos.y + 1.6, targetPos.z);
+
+        // Ambient Traffic Motion
+        trafficCars.forEach(tc => {
+          tc.mesh.position.z += tc.dir * tc.speed * dt;
+          if (tc.mesh.position.z > 120) tc.mesh.position.z = -120;
+          if (tc.mesh.position.z < -120) tc.mesh.position.z = 120;
+        });
+
+        // Cash Pickups
+        for (let i = pickups.length - 1; i >= 0; i--) {
+          const p = pickups[i];
+          p.mesh.rotation.y += dt * 2.2;
+          if (p.mesh.position.distanceTo(targetPos) < 3.2) {
+            STATE.money += p.amount;
+            updateHUD();
+            showToast(`Collected +৳${p.amount.toLocaleString()}!`);
+            pickupGroup.remove(p.mesh);
+            pickups.splice(i, 1);
+          }
+        }
+
+        // Delivery Mission Check
+        if (STATE.missionActive && STATE.missionTarget) {
+          const dist = Math.hypot(targetPos.x - STATE.missionTarget.x, targetPos.z - STATE.missionTarget.z);
+          if (dist < 4.5) {
+            STATE.money += STATE.missionReward;
+            updateHUD();
+            showToast(`Delivery Complete! +৳${STATE.missionReward.toLocaleString()}`);
+            spawnDeliveryMission();
+          }
+        }
+
+        // Contextual Interact Prompt (Zones or Nearby Cars)
+        let promptText = null;
+        STATE.activeInteract = null;
+        if (STATE.inVehicle) {
+          promptText = 'Exit ' + STATE.inVehicle.spec.name;
+          STATE.activeInteract = exitVehicle;
+        } else {
+          for (const z of ZONES) {
+            if (Math.hypot(targetPos.x - z.x, targetPos.z - z.z) < z.radius) {
+              promptText = `${z.icon} Open ${z.label}`;
+              STATE.activeInteract = z.action;
+              break;
+            }
+          }
+          if (!promptText) {
+            for (const v of vehicles) {
+              if (v.mesh.position.distanceTo(targetPos) < 4.2) {
+                promptText = `Drive ${v.spec.name}`;
+                STATE.activeInteract = () => enterVehicle(v);
+                break;
+              }
+            }
+          }
+        }
+        const pEl = document.getElementById('interact-prompt');
+        if (promptText) {
+          document.getElementById('interact-text').textContent = promptText;
+          pEl.classList.remove('hidden');
+        } else {
+          pEl.classList.add('hidden');
+        }
+
+        drawMinimap();
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS
+    // =========================================================================
+    window.addEventListener('keydown', (e) => {
+      KEYS[e.code] = true;
+      if (!STATE.started) return;
+      if (e.code === 'KeyF' || e.code === 'KeyE') handleInteract();
+      if (e.code === 'KeyR') cycleRadio();
+      if (e.code === 'KeyL') {
+        STATE.headlightsOn = !STATE.headlightsOn;
+        showToast(STATE.headlightsOn ? 'Headlights ON' : 'Headlights OFF');
+      }
+    });
+    window.addEventListener('keyup', (e) => { KEYS[e.code] = false; });
+
+    // Mouse Drag Camera Orbit
+    window.addEventListener('mousedown', (e) => {
+      if (e.target.tagName === 'BUTTON') return;
+      STATE.isDragging = true;
+      STATE.lastMouseX = e.clientX;
+      STATE.lastMouseY = e.clientY;
+    });
+    window.addEventListener('mouseup', () => { STATE.isDragging = false; });
+    window.addEventListener('mousemove', (e) => {
+      if (!STATE.isDragging || !STATE.started) return;
+      const dx = e.clientX - STATE.lastMouseX;
+      const dy = e.clientY - STATE.lastMouseY;
+      STATE.cameraYaw -= dx * 0.0055;
+      STATE.cameraPitch = Math.max(0.05, Math.min(0.85, STATE.cameraPitch + dy * 0.004));
+      STATE.lastMouseX = e.clientX;
+      STATE.lastMouseY = e.clientY;
+    });
+
+    // HUD Buttons
+    document.getElementById('btn-play').addEventListener('click', () => {
+      ensureAudio();
+      loadGame();
+      updateHUD();
+      STATE.started = true;
+      document.getElementById('title-screen').classList.add('hidden');
+      document.getElementById('hud').classList.remove('hidden');
+      showToast('Welcome to Dhaka V! Press R for Radio.');
+    });
+    document.getElementById('btn-radio').addEventListener('click', cycleRadio);
+    document.getElementById('btn-daynight').addEventListener('click', toggleDayNight);
+    document.getElementById('btn-legend').addEventListener('click', () => {
+      document.getElementById('keys-legend').classList.toggle('hidden');
+    });
+    document.getElementById('btn-interact').addEventListener('click', handleInteract);
+    document.getElementById('btn-reset-pos').addEventListener('click', () => {
+      if (STATE.inVehicle) exitVehicle();
+      if (STATE.currentWorld === 'dhaka') {
+        playerMesh.position.set(-75, 0, 85);
+        showToast('Returned to Dhanmondi Safehouse');
+      } else {
+        playerMesh.position.set(0, 0, 14);
+        showToast('Returned to Terminal');
+      }
+    });
+
+    // Mobile Touch Bindings
+    [['m-fwd', 'fwd'], ['m-back', 'back'], ['m-left', 'left'], ['m-right', 'right']].forEach(([id, key]) => {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      btn.addEventListener('touchstart', (e) => { e.preventDefault(); TOUCH[key] = true; });
+      btn.addEventListener('touchend', (e) => { e.preventDefault(); TOUCH[key] = false; });
+      btn.addEventListener('mousedown', () => { TOUCH[key] = true; });
+      btn.addEventListener('mouseup', () => { TOUCH[key] = false; });
+    });
+
+    // Boot
+    window.onload = function () {
+      initScene();
+      animate();
+    };
+  </script>
+</body>
+</html>
